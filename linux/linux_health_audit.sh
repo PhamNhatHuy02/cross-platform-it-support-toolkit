@@ -113,6 +113,14 @@ maintain_logs() {
     print_header "Log maintenance"
     printf 'Retention: %s days\n' "$RETENTION_DAYS"
 
+    local logrotate_ready=0
+    if command -v logrotate >/dev/null 2>&1 && [[ -f /etc/logrotate.conf ]]; then
+        logrotate_ready=1
+        printf '%s\n' "logrotate policy found: /etc/logrotate.conf"
+    else
+        printf '%s\n' "logrotate policy is unavailable; journal and rotated-file checks will continue."
+    fi
+
     if journal_available; then
         journalctl --disk-usage --no-pager 2>/dev/null || true
     else
@@ -143,6 +151,16 @@ maintain_logs() {
     if ! confirm_cleanup; then
         printf '%s\n' "Log cleanup cancelled."
         return
+    fi
+
+    if ((logrotate_ready == 1)); then
+        if ((EUID == 0)); then
+            logrotate /etc/logrotate.conf || true
+        elif command -v sudo >/dev/null 2>&1; then
+            sudo logrotate /etc/logrotate.conf || true
+        else
+            printf '%s\n' "Cannot apply logrotate without root or sudo."
+        fi
     fi
 
     if journal_available; then

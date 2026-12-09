@@ -16,6 +16,34 @@ function Get-SystemHealth {
     $bios = Get-CimInstance -ClassName Win32_BIOS
     $systemDrive = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DeviceID='C:'"
     $uptime = (Get-Date) - $os.LastBootUpTime
+    $processors = @(Get-CimInstance -ClassName Win32_Processor -ErrorAction SilentlyContinue |
+        Where-Object { $null -ne $_.LoadPercentage })
+    $cpuUsage = if ($processors.Count -gt 0) {
+        [math]::Round((($processors | Measure-Object -Property LoadPercentage -Average).Average), 1)
+    } else {
+        "N/A"
+    }
+    $batteries = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue)
+    $batteryCharge = if ($batteries.Count -gt 0 -and $null -ne $batteries[0].EstimatedChargeRemaining) {
+        $batteries[0].EstimatedChargeRemaining
+    } else {
+        "N/A"
+    }
+    $batteryStatus = if ($batteries.Count -gt 0 -and $null -ne $batteries[0].BatteryStatus) {
+        $batteries[0].BatteryStatus
+    } else {
+        "N/A"
+    }
+    $thermalZones = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue |
+        Where-Object { $null -ne $_.CurrentTemperature })
+    $temperatureC = if ($thermalZones.Count -gt 0) {
+        $temperatures = @($thermalZones | ForEach-Object {
+            [math]::Round(($_.CurrentTemperature / 10) - 273.15, 1)
+        })
+        [math]::Round((($temperatures | Measure-Object -Average).Average), 1)
+    } else {
+        "N/A"
+    }
 
     [pscustomobject]@{
         ComputerName  = $env:COMPUTERNAME
@@ -25,10 +53,14 @@ function Get-SystemHealth {
         Build         = $os.BuildNumber
         LastBoot      = $os.LastBootUpTime
         Uptime        = "{0}d {1}h {2}m" -f $uptime.Days, $uptime.Hours, $uptime.Minutes
+        CPUUsagePercent = $cpuUsage
         TotalRAMGB    = [math]::Round($computer.TotalPhysicalMemory / 1GB, 2)
         FreeRAMGB     = [math]::Round($os.FreePhysicalMemory / 1MB, 2)
         CDriveFreeGB  = [math]::Round($systemDrive.FreeSpace / 1GB, 2)
         CDriveSizeGB  = [math]::Round($systemDrive.Size / 1GB, 2)
+        BatteryChargePercent = $batteryCharge
+        BatteryStatus = $batteryStatus
+        TemperatureC  = $temperatureC
         IPv4Addresses = ((Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
                     Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -ne "0.0.0.0" } |
                     Select-Object -ExpandProperty IPAddress) -join "; ")
@@ -63,7 +95,7 @@ th, td { border: 1px solid #c8c8c8; padding: 0.45rem 0.65rem; text-align: left; 
 th { background: #eaf2f8; }
 </style>
 "@
-    $table = $health | ConvertTo-Html -Property ComputerName, SerialNumber, OperatingSystem, OSVersion, Build, LastBoot, Uptime, TotalRAMGB, FreeRAMGB, CDriveFreeGB, CDriveSizeGB, IPv4Addresses, CollectedAt -Fragment
+    $table = $health | ConvertTo-Html -Property ComputerName, SerialNumber, OperatingSystem, OSVersion, Build, LastBoot, Uptime, CPUUsagePercent, TotalRAMGB, FreeRAMGB, CDriveFreeGB, CDriveSizeGB, BatteryChargePercent, BatteryStatus, TemperatureC, IPv4Addresses, CollectedAt -Fragment
     $html = ConvertTo-Html -Title "Windows Inventory Report" -Head $style -Body "<h1>Windows Inventory Report</h1><p>Generated: $($health.CollectedAt)</p>$table"
     Set-Content -LiteralPath $path -Value $html -Encoding UTF8
     Write-Host "HTML report written to: $path" -ForegroundColor Green
@@ -167,6 +199,34 @@ function Show-NetworkDiagnostics {
     Write-Host "Network report written to: $path" -ForegroundColor Green
 }
 
+function Repair-Network {
+    if (-not (Test-IsAdministrator)) {
+        Write-Warning "Network repair requires an elevated PowerShell window."
+        return
+    }
+
+    Write-Host "`nNetwork repair actions:" -ForegroundColor Cyan
+    Write-Host "- ipconfig /flushdns"
+    Write-Host "- netsh winsock reset"
+    Write-Warning "Winsock reset can interrupt network applications and may require a restart."
+
+    if (-not (Confirm-Action -Message "Run these network repair commands?")) {
+        Write-Host "Network repair cancelled." -ForegroundColor Yellow
+        return
+    }
+
+    $flushOutput = @(& ipconfig.exe /flushdns 2>&1)
+    $flushCode = $LASTEXITCODE
+    $winsockOutput = @(& netsh.exe winsock reset 2>&1)
+    $winsockCode = $LASTEXITCODE
+
+    Write-Host "`nipconfig /flushdns (exit code $flushCode)"
+    $flushOutput | ForEach-Object { Write-Host $_ }
+    Write-Host "`nnetsh winsock reset (exit code $winsockCode)"
+    $winsockOutput | ForEach-Object { Write-Host $_ }
+    Write-Host "`nRun option 3 again to verify connectivity. Restart Windows if the Winsock command requests it." -ForegroundColor Yellow
+}
+
 function Test-IsAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
@@ -252,6 +312,7 @@ function Show-Menu {
         Write-Host "4. Clean current user's TEMP folder (confirmation)"
         Write-Host "5. Restart Print Spooler (admin + confirmation)"
         Write-Host "6. Export inventory HTML"
+        Write-Host "7. Repair network (admin + confirmation)"
         Write-Host "0. Exit"
         $choice = Read-Host "Choose an option"
 
@@ -262,6 +323,7 @@ function Show-Menu {
             "4" { Clear-UserTemp }
             "5" { Restart-PrintSpooler }
             "6" { Export-InventoryHtmlReport }
+            "7" { Repair-Network }
             "0" { return }
             default { Write-Warning "Unknown option." }
         }

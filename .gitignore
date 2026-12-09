@@ -1,0 +1,4 @@
+docs/sample-reports/*
+!docs/sample-reports/.gitkeep
+*.log
+*.tmp

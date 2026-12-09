@@ -147,12 +147,90 @@ function Show-NetworkDiagnostics {
     Write-Host "Network report written to: $path" -ForegroundColor Green
 }
 
+function Test-IsAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Confirm-Action {
+    param([Parameter(Mandatory = $true)][string]$Message)
+
+    $answer = Read-Host "$Message Type YES to continue"
+    return ($answer -ceq "YES")
+}
+
+function Clear-UserTemp {
+    $tempPath = [IO.Path]::GetFullPath($env:TEMP)
+    $profilePath = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd("\")
+
+    if ($tempPath -notlike "$profilePath\*") {
+        throw "Refusing to clean an unexpected TEMP path: $tempPath"
+    }
+
+    $items = @(Get-ChildItem -LiteralPath $tempPath -Force -ErrorAction Stop)
+    if ($items.Count -eq 0) {
+        Write-Host "TEMP is already empty: $tempPath" -ForegroundColor Green
+        return
+    }
+
+    Write-Host "`nTEMP cleanup preview" -ForegroundColor Cyan
+    Write-Host "Target: $tempPath"
+    Write-Host "Items found: $($items.Count)"
+
+    if (-not (Confirm-Action -Message "Delete these items from the current user's TEMP folder?")) {
+        Write-Host "Cleanup cancelled." -ForegroundColor Yellow
+        return
+    }
+
+    $removed = 0
+    $failed = 0
+    foreach ($item in $items) {
+        try {
+            Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction Stop
+            $removed++
+        } catch {
+            $failed++
+            Write-Warning "Skipped $($item.Name): $($_.Exception.Message)"
+        }
+    }
+
+    Write-Host "Cleanup complete. Removed: $removed; skipped: $failed" -ForegroundColor Green
+}
+
+function Restart-PrintSpooler {
+    if (-not (Test-IsAdministrator)) {
+        Write-Warning "Restarting Print Spooler requires an elevated PowerShell window."
+        return
+    }
+
+    $service = Get-Service -Name Spooler -ErrorAction Stop
+    Write-Host "`nPrint Spooler status: $($service.Status)"
+
+    if (-not (Confirm-Action -Message "Restart the Print Spooler service?")) {
+        Write-Host "Print Spooler restart cancelled." -ForegroundColor Yellow
+        return
+    }
+
+    if ($service.Status -eq "Stopped") {
+        Start-Service -Name Spooler -ErrorAction Stop
+    } else {
+        Restart-Service -Name Spooler -Force -ErrorAction Stop
+    }
+
+    Start-Sleep -Seconds 1
+    $newStatus = (Get-Service -Name Spooler -ErrorAction Stop).Status
+    Write-Host "Print Spooler status after operation: $newStatus" -ForegroundColor Green
+}
+
 function Show-Menu {
     while ($true) {
         Write-Host "`nIT Helpdesk Toolkit" -ForegroundColor Cyan
         Write-Host "1. Show system health"
         Write-Host "2. Export inventory CSV"
         Write-Host "3. Run network diagnostics (read-only)"
+        Write-Host "4. Clean current user's TEMP folder (confirmation)"
+        Write-Host "5. Restart Print Spooler (admin + confirmation)"
         Write-Host "0. Exit"
         $choice = Read-Host "Choose an option"
 
@@ -160,6 +238,8 @@ function Show-Menu {
             "1" { Show-SystemHealth }
             "2" { Export-InventoryReport }
             "3" { Show-NetworkDiagnostics }
+            "4" { Clear-UserTemp }
+            "5" { Restart-PrintSpooler }
             "0" { return }
             default { Write-Warning "Unknown option." }
         }

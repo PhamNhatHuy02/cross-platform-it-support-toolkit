@@ -4,10 +4,10 @@ Bộ công cụ chẩn đoán máy trạm chạy trực tiếp trên Windows Pow
 
 ## Bản đầu tiên
 
-- `windows/IT-Helpdesk-Toolkit.ps1`: kiểm tra thông tin hệ thống, chẩn đoán mạng ở chế độ chỉ đọc và xuất báo cáo CSV.
+- `windows/IT-Helpdesk-Toolkit.ps1`: kiểm tra thông tin hệ thống, chẩn đoán mạng ở chế độ chỉ đọc và xuất báo cáo CSV/HTML.
 - `linux/linux_health_audit.sh`: kiểm tra filesystem, dịch vụ và dấu hiệu đăng nhập thất bại.
 
-Bản đầu tiên chỉ đọc thông tin. Các thao tác như reset mạng, xóa file tạm, restart Print Spooler hoặc dọn log sẽ được thêm sau khi có cơ chế xác nhận và kiểm tra quyền.
+Bản hiện tại giữ các thao tác có ảnh hưởng trong chế độ xác nhận: dọn TEMP yêu cầu `YES`, restart Print Spooler yêu cầu quyền Administrator và `YES`, còn Linux log cleanup mặc định là audit-only và chỉ dọn khi có `--cleanup-logs` cùng xác nhận.
 
 ## Chạy trên Windows
 
@@ -19,6 +19,8 @@ Set-Location .\windows
 ```
 
 CSV được ghi vào `docs/sample-reports`.
+
+Chọn `6` trong menu Windows để xuất inventory HTML có định dạng bảng. Báo cáo này phù hợp để xem cục bộ hoặc làm sạch dữ liệu trước khi dùng làm ảnh minh chứng.
 
 Trong menu Windows, chọn `3` để kiểm tra adapter đang hoạt động, IPv4, gateway, DNS, ping gateway, ping `1.1.1.1`/`8.8.8.8` và phân giải DNS. Kết quả được ghi thêm vào `windows-network-*.csv`.
 
@@ -44,3 +46,7 @@ Script chỉ nhắm tới journal maintenance và các file log đã xoay vòng 
 ## Lưu ý dữ liệu
 
 Không commit serial number, địa chỉ IP, username hoặc log thật lên GitHub. Hãy làm sạch dữ liệu trước khi đưa báo cáo và ảnh chụp vào `docs/`.
+
+## Test cases
+
+Xem [docs/test-cases.md](docs/test-cases.md) để theo dõi các kịch bản đã chạy và các kịch bản bảo trì cần kiểm tra thêm.

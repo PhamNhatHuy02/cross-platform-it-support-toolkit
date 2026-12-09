@@ -49,6 +49,26 @@ function Export-InventoryReport {
     Write-Host "Report written to: $path" -ForegroundColor Green
 }
 
+function Export-InventoryHtmlReport {
+    New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+    $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $path = Join-Path $OutputDirectory "windows-inventory-$timestamp.html"
+    $health = Get-SystemHealth
+    $style = @"
+<style>
+body { font-family: Segoe UI, Arial, sans-serif; margin: 2rem; color: #202124; }
+h1 { color: #1f4e79; }
+table { border-collapse: collapse; min-width: 720px; }
+th, td { border: 1px solid #c8c8c8; padding: 0.45rem 0.65rem; text-align: left; }
+th { background: #eaf2f8; }
+</style>
+"@
+    $table = $health | ConvertTo-Html -Property ComputerName, SerialNumber, OperatingSystem, OSVersion, Build, LastBoot, Uptime, TotalRAMGB, FreeRAMGB, CDriveFreeGB, CDriveSizeGB, IPv4Addresses, CollectedAt -Fragment
+    $html = ConvertTo-Html -Title "Windows Inventory Report" -Head $style -Body "<h1>Windows Inventory Report</h1><p>Generated: $($health.CollectedAt)</p>$table"
+    Set-Content -LiteralPath $path -Value $html -Encoding UTF8
+    Write-Host "HTML report written to: $path" -ForegroundColor Green
+}
+
 function Test-PingTarget {
     param([Parameter(Mandatory = $true)][string]$Target)
 
@@ -231,6 +251,7 @@ function Show-Menu {
         Write-Host "3. Run network diagnostics (read-only)"
         Write-Host "4. Clean current user's TEMP folder (confirmation)"
         Write-Host "5. Restart Print Spooler (admin + confirmation)"
+        Write-Host "6. Export inventory HTML"
         Write-Host "0. Exit"
         $choice = Read-Host "Choose an option"
 
@@ -240,6 +261,7 @@ function Show-Menu {
             "3" { Show-NetworkDiagnostics }
             "4" { Clear-UserTemp }
             "5" { Restart-PrintSpooler }
+            "6" { Export-InventoryHtmlReport }
             "0" { return }
             default { Write-Warning "Unknown option." }
         }

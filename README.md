@@ -4,7 +4,7 @@ Bộ công cụ chẩn đoán máy trạm chạy trực tiếp trên Windows Pow
 
 ## Bản đầu tiên
 
-- `windows/IT-Helpdesk-Toolkit.ps1`: kiểm tra thông tin hệ thống và xuất inventory CSV.
+- `windows/IT-Helpdesk-Toolkit.ps1`: kiểm tra thông tin hệ thống, chẩn đoán mạng ở chế độ chỉ đọc và xuất báo cáo CSV.
 - `linux/linux_health_audit.sh`: kiểm tra filesystem, dịch vụ và dấu hiệu đăng nhập thất bại.
 
 Bản đầu tiên chỉ đọc thông tin. Các thao tác như reset mạng, xóa file tạm, restart Print Spooler hoặc dọn log sẽ được thêm sau khi có cơ chế xác nhận và kiểm tra quyền.
@@ -19,6 +19,8 @@ Set-Location .\windows
 ```
 
 CSV được ghi vào `docs/sample-reports`.
+
+Trong menu Windows, chọn `3` để kiểm tra adapter đang hoạt động, IPv4, gateway, DNS, ping gateway, ping `1.1.1.1`/`8.8.8.8` và phân giải DNS. Kết quả được ghi thêm vào `windows-network-*.csv`.
 
 ## Chạy trên Ubuntu/WSL 2
 
